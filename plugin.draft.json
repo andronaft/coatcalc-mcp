@@ -1,0 +1,27 @@
+{
+  "_note": "Field names follow the OpenAI 'Upload and submit your plugin' page as summarised on 25.11.2026. Check every field against the portal before use. Not a final manifest. Updated 26.11.2026: limits re-read on developers.openai.com/plugins/deploy/submission (name/subtitle 30, long 4000, 3 prompts x 128, 5+3 test cases, demo video URL, icon square >= 48 px).",
+  "displayName": "CoatCalc Floor Coating",
+  "shortDescription": "Epoxy kits, film, dew point",
+  "category": "Productivity",
+  "websiteURL": "https://zhukovskyi.space/apps/coatcalc/",
+  "supportURL": "https://zhukovskyi.space/apps/coatcalc/support/",
+  "privacyPolicyURL": "https://zhukovskyi.space/apps/coatcalc/chatgpt-privacy/",
+  "termsOfServiceURL": "https://zhukovskyi.space/apps/coatcalc/chatgpt-terms/",
+  "capabilities": [
+    "Liquid coating and kits needed for a floor at a given dry film thickness and solids by volume",
+    "Waste allowance or thickness that saves one kit when an order is just over a kit boundary",
+    "Cheapest combination of several kit sizes",
+    "Dew point and GO / CAUTION / NO-GO for coating today",
+    "Wet film gauge target for a dry film thickness"
+  ],
+  "defaultPrompts": [
+    "How many 3-gallon epoxy kits for a 2-car garage, 480 sq ft, 10 mils, 100% solids?",
+    "It's 68°F, 60% humidity, slab 58°F. Can I put down epoxy today?",
+    "I need 7 gallons. Kits are 3 gal for $240 or 1 gal for $95. Cheapest mix?"
+  ],
+  "mcp": {
+    "url": "https://mcp.zhukovskyi.space/mcp",
+    "type": "streamable-http",
+    "auth": "none"
+  }
+}

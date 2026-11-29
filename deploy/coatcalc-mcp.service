@@ -1,0 +1,26 @@
+# systemd unit for the CoatCalc MCP server on the zhukovskyi.space VPS.
+# Install: sudo cp coatcalc-mcp.service /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now coatcalc-mcp
+# Put the token from the OpenAI portal into /etc/coatcalc-mcp.env:  OPENAI_APPS_CHALLENGE=<token>
+[Unit]
+Description=CoatCalc MCP server (ChatGPT app)
+After=network.target
+
+[Service]
+User=linuxuser
+WorkingDirectory=/opt/coatcalc-mcp
+Environment=HOST=127.0.0.1
+Environment=PORT=8810
+Environment=PUBLIC_HOST=mcp.zhukovskyi.space
+EnvironmentFile=-/etc/coatcalc-mcp.env
+ExecStart=/opt/coatcalc-mcp/.venv/bin/python server.py
+Restart=always
+RestartSec=3
+# Pure arithmetic: no writes, no extra privileges.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+MemoryMax=256M
+
+[Install]
+WantedBy=multi-user.target
