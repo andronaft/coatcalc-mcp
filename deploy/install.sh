@@ -6,6 +6,8 @@ sudo mkdir -p /opt/coatcalc-mcp && sudo chown "$USER" /opt/coatcalc-mcp
 cp server.py coatcalc_core.py requirements.txt LICENSE /opt/coatcalc-mcp/
 python3 -m venv /opt/coatcalc-mcp/.venv
 /opt/coatcalc-mcp/.venv/bin/pip install -q -r /opt/coatcalc-mcp/requirements.txt
+# The service runs as a DynamicUser, so it reads these files as "other".
+chmod -R a+rX /opt/coatcalc-mcp
 sudo cp deploy/coatcalc-mcp.service /etc/systemd/system/
 sudo touch /etc/coatcalc-mcp.env && sudo chmod 600 /etc/coatcalc-mcp.env
 sudo systemctl daemon-reload && sudo systemctl enable --now coatcalc-mcp

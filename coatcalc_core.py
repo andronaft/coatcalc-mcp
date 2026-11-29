@@ -4,6 +4,7 @@ US units inside: ft², mils, US gallons, °F. Keep in step with calc.dart and wi
 zhukovskyi.space/calculators/coating/epoxy-coverage-calculator.html.
 """
 import math
+import threading
 from dataclasses import dataclass
 
 SQFT_PER_GALLON_AT_ONE_MIL = 231 / 0.144  # 1 US gal (231 in³) spread 0.001 in thick = 1604.17 ft²
@@ -14,6 +15,13 @@ DEW_POINT_MARGIN_F = 5.0   # ASTM D3276 / ISO 8502-4 as quoted by DeFelsko (read
 DEW_POINT_MARGIN_C = 3.0   # what metric data sheets ask for (5.4 °F)
 MIN_SLAB_F = 50.0          # typical epoxy TDS lower limit
 MAX_HUMIDITY = 85.0        # typical epoxy TDS upper limit
+
+# Bounds of the kit mix search: it allocates and walks one cell per hundredth of a unit of liquid needed.
+MAX_UNITS = 10_000         # gallons or litres, for the need and for one kit
+MAX_STEPS = MAX_UNITS * 100
+MAX_KIT_SIZES = 6
+MAX_PRICE = 1e9
+_kit_search = threading.Lock()  # one table of up to MAX_STEPS cells in memory at a time
 
 
 def gallons(sqft: float, mils: float, solids: float, waste: float = 0) -> float:
@@ -58,11 +66,32 @@ def cheapest_kits(need: float, sizes: list[tuple[float, float]], unit: float = 1
     Counting in gallons for litres rounded each size and the need apart, so 2 x 10 L (528 hundredths of a gallon)
     fell short of 20 L (529) and a dearer mix was picked.
     """
+    if not 1 <= len(sizes) <= MAX_KIT_SIZES:
+        raise ValueError(f"Give 1 to {MAX_KIT_SIZES} kit sizes.")
+    if not (math.isfinite(unit) and unit > 0 and math.isfinite(need)):
+        raise ValueError("The amount needed must be a finite number.")
+    for g, price in sizes:
+        if not 0 <= g / unit <= MAX_UNITS + 1e-6:  # also false for nan and inf
+            raise ValueError(f"Kit sizes must be between 0 and {MAX_UNITS}.")
+        if not 0 <= price <= MAX_PRICE:
+            raise ValueError(f"Kit prices must be between 0 and {MAX_PRICE:g}.")
     counts = [0] * len(sizes)
-    n = math.ceil(need / unit * 100 - 1e-6)
-    steps = [round(g / unit * 100) for g, _ in sizes]
-    if n <= 0 or not any(s > 0 for s in steps):
+    if need <= 0:
         return counts
+    hundredths = need / unit * 100 - 1e-6
+    if not hundredths <= MAX_STEPS:
+        raise ValueError(f"The amount needed must be at most {MAX_UNITS}.")
+    n = math.ceil(hundredths)
+    steps = [round(g / unit * 100) for g, _ in sizes]
+    if n <= 0:
+        return counts
+    if not any(s > 0 for s in steps):
+        raise ValueError("Every kit size is too small: at least one must be 0.01 or more.")
+    with _kit_search:
+        return _search(n, steps, sizes, counts)
+
+
+def _search(n: int, steps: list[int], sizes: list[tuple[float, float]], counts: list[int]) -> list[int]:
     cost = [math.inf] * (n + 1)
     cost[0] = 0.0
     pick = [-1] * (n + 1)
@@ -78,6 +107,8 @@ def cheapest_kits(need: float, sizes: list[tuple[float, float]], unit: float = 1
     c = n
     while c > 0:
         i = pick[c]
+        if i < 0:  # no size reached this amount; never loop on it
+            raise ValueError("No mix of these kits covers the amount needed.")
         counts[i] += 1
         c -= steps[i]
     return counts

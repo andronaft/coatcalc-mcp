@@ -56,6 +56,23 @@ class CoatCalc(unittest.TestCase):
         self.assertEqual(c.cheapest_kits(30 / g, [(15 / g, 600)], unit=1 / g), [2])
         self.assertEqual(c.cheapest_kits(20.01 / g, [(10 / g, 450)], unit=1 / g), [3])
 
+    def test_kit_search_is_bounded(self):
+        inf, nan = float("inf"), float("nan")
+        bad = [
+            (inf, [(1, 10)]), (nan, [(1, 10)]), (1e12, [(1, 10)]), (c.MAX_UNITS + 0.01, [(1, 10)]),
+            (1, [(inf, 10)]), (1, [(nan, 10)]), (1, [(c.MAX_UNITS + 1, 10)]), (1, [(-1, 10)]),
+            (1, [(1, inf)]), (1, [(1, nan)]), (1, [(1, -1)]), (1, [(1, 2 * c.MAX_PRICE)]),
+            (1, []), (1, [(1, 1)] * 7),
+            (1, [(5, inf), (0.001, 1)]),  # used to loop for ever
+            (1, [(0.001, 1)]),            # nothing can be picked
+        ]
+        for need, sizes in bad:
+            with self.subTest(need=need, sizes=sizes), self.assertRaises(ValueError):
+                c.cheapest_kits(need, sizes)
+        # A size too small to count is skipped, and the largest allowed need still works.
+        self.assertEqual(c.cheapest_kits(1, [(0.001, 0), (1, 5)]), [0, 1])
+        self.assertEqual(c.cheapest_kits(c.MAX_UNITS, [(5, 1)]), [c.MAX_UNITS // 5])
+
     def test_wet_dry(self):
         self.assertAlmostEqual(c.wet_for_dry(10, 0.5), 20)
         self.assertAlmostEqual(c.dry_from_wet(20, 0.5), 10)

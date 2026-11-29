@@ -14,6 +14,12 @@ from pydantic import BaseModel, Field
 import coatcalc_core as c
 
 METHOD_URL = "https://zhukovskyi.space/calculators/coating/epoxy-coverage-calculator.html"
+# Upper bounds on the inputs: far above any real floor, low enough that no call can exhaust the server.
+MAX_AREA = 1e9
+MAX_THICKNESS = 100_000
+MIN_SOLIDS = 1
+MIN_KIT = 0.01
+TEMP_MIN, TEMP_MAX = -100, 200
 READ_ONLY = ToolAnnotations(read_only_hint=True, destructive_hint=False, idempotent_hint=True, open_world_hint=False)
 
 server = MCPServer(
@@ -63,16 +69,20 @@ class MaterialEstimate(BaseModel):
 
 @server.tool(title="Estimate coating material and kits", annotations=READ_ONLY)
 def estimate_coating_material(
-    area: float = Field(gt=0, description="Floor area to coat"),
+    area: float = Field(gt=0, le=MAX_AREA, allow_inf_nan=False, description="Floor area to coat"),
     area_unit: Literal["ft2", "m2"] = "ft2",
     coats: int = Field(1, ge=1, le=10, description="Number of coats of this product"),
-    dry_film_thickness: float = Field(gt=0, description="Dry film thickness per coat from the data sheet"),
+    dry_film_thickness: float = Field(gt=0, le=MAX_THICKNESS, allow_inf_nan=False,
+                                     description="Dry film thickness per coat from the data sheet"),
     thickness_unit: Literal["mils", "microns"] = "mils",
-    solids_percent: float = Field(gt=0, le=100, description="Solids by volume, % (100 for 100 % solids epoxy)"),
-    waste_percent: float = Field(10, ge=0, le=100, description="Allowance for mixing loss, roller, porosity"),
-    kit_size: float | None = Field(None, gt=0, description="Volume of one kit"),
+    solids_percent: float = Field(ge=MIN_SOLIDS, le=100, allow_inf_nan=False,
+                                 description="Solids by volume, % (100 for 100 % solids epoxy)"),
+    waste_percent: float = Field(10, ge=0, le=100, allow_inf_nan=False,
+                                 description="Allowance for mixing loss, roller, porosity"),
+    kit_size: float | None = Field(None, ge=MIN_KIT, le=c.MAX_UNITS, allow_inf_nan=False, description="Volume of one kit"),
     kit_unit: Literal["gallons", "litres"] = "gallons",
-    kit_price: float | None = Field(None, ge=0, description="Price of one kit, any currency"),
+    kit_price: float | None = Field(None, ge=0, le=c.MAX_PRICE, allow_inf_nan=False,
+                                    description="Price of one kit, any currency"),
 ) -> MaterialEstimate:
     """Liquid coating needed for a floor at a given dry film thickness, the kits to buy and the spread rate.
     Also flags a near miss: when the order is just over a kit boundary, the waste % or thickness that saves a kit."""
@@ -104,8 +114,8 @@ def estimate_coating_material(
 
 
 class KitOption(BaseModel):
-    size: float = Field(gt=0, description="Volume of the kit")
-    price: float = Field(ge=0, description="Price of the kit")
+    size: float = Field(ge=MIN_KIT, le=c.MAX_UNITS, allow_inf_nan=False, description="Volume of the kit")
+    price: float = Field(ge=0, le=c.MAX_PRICE, allow_inf_nan=False, description="Price of the kit")
 
 
 class KitLine(BaseModel):
@@ -123,8 +133,8 @@ class KitMix(BaseModel):
 
 @server.tool(title="Cheapest mix of kit sizes", annotations=READ_ONLY)
 def cheapest_kit_mix(
-    needed: float = Field(gt=0, description="Liquid needed"),
-    kits: list[KitOption] = Field(min_length=1, max_length=6, description="Kit sizes on sale with their prices"),
+    needed: float = Field(gt=0, le=c.MAX_UNITS, allow_inf_nan=False, description="Liquid needed"),
+    kits: list[KitOption] = Field(min_length=1, max_length=c.MAX_KIT_SIZES, description="Kit sizes on sale with their prices"),
     unit: Literal["gallons", "litres"] = "gallons",
 ) -> KitMix:
     """The cheapest combination of the kit sizes on sale that holds at least the liquid needed (to 0.01 of the unit)."""
@@ -151,9 +161,10 @@ class Conditions(BaseModel):
 
 @server.tool(title="Check slab and air conditions", annotations=READ_ONLY)
 def check_coating_conditions(
-    air_temperature: float,
-    relative_humidity: float = Field(gt=0, le=100, description="%"),
-    slab_temperature: float = Field(description="Surface temperature of the slab (IR thermometer)"),
+    air_temperature: float = Field(ge=TEMP_MIN, le=TEMP_MAX, allow_inf_nan=False),
+    relative_humidity: float = Field(gt=0, le=100, allow_inf_nan=False, description="%"),
+    slab_temperature: float = Field(ge=TEMP_MIN, le=TEMP_MAX, allow_inf_nan=False,
+                                   description="Surface temperature of the slab (IR thermometer)"),
     unit: Literal["F", "C"] = "F",
 ) -> Conditions:
     """Dew point from air temperature and humidity, and whether the slab is warm enough above it to coat
@@ -191,8 +202,8 @@ class WetFilm(BaseModel):
 
 @server.tool(title="Wet film thickness to aim for", annotations=READ_ONLY)
 def wet_film_target(
-    dry_film_thickness: float = Field(gt=0),
-    solids_percent: float = Field(gt=0, le=100, description="Solids by volume, %"),
+    dry_film_thickness: float = Field(gt=0, le=MAX_THICKNESS, allow_inf_nan=False),
+    solids_percent: float = Field(ge=MIN_SOLIDS, le=100, allow_inf_nan=False, description="Solids by volume, %"),
     unit: Literal["mils", "microns"] = "mils",
 ) -> WetFilm:
     """The wet-film gauge reading that dries to the target thickness: wet = dry ÷ solids by volume."""
