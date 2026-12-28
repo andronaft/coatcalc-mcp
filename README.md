@@ -1,3 +1,5 @@
+[![Listed in ToolIndex](https://toolindex.org/badges/coatcalc.svg)](https://toolindex.org/tools/coatcalc/)
+
 # coatcalc-mcp
 
 Floor coating math as an MCP server: how much epoxy or polyaspartic to buy for a floor, the cheapest mix of kit sizes,
